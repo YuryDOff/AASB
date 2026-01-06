@@ -1,0 +1,313 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Project {
+  id          String   @id @default(uuid()) @db.Uuid
+  title       String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  worldBible  WorldBible?
+  characters Character[]
+  structure   Structure?
+  
+  versions    ProjectVersion[]
+  
+  @@map("projects")
+}
+
+model WorldBible {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @unique @db.Uuid
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  history    String?  @db.Text
+  rules      String?  @db.Text
+  limitations String? @db.Text
+  themes     String?  @db.Text
+  
+  versions   WorldBibleVersion[]
+  drafts     DraftWorldBible[]
+  
+  createdAt  DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("world_bibles")
+}
+
+model Character {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @db.Uuid
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  name          String
+  role          String  // 'main' | 'secondary'
+  externalGoal  String? @db.Text
+  internalDesire String? @db.Text
+  fear          String? @db.Text
+  falseBelief   String? @db.Text
+  
+  arc      CharacterArc?
+  scenes   SceneCharacter[]
+  versions CharacterVersion[]
+  drafts   DraftCharacter[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("characters")
+}
+
+model CharacterArc {
+  id          String    @id @default(uuid()) @db.Uuid
+  characterId String    @unique @db.Uuid
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  
+  type            String
+  startState      String
+  endState        String
+  turningPoints   Json
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("character_arcs")
+}
+
+model Structure {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @unique @db.Uuid
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  acts Act[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("structures")
+}
+
+model Act {
+  id          String    @id @default(uuid()) @db.Uuid
+  structureId String    @db.Uuid
+  structure   Structure @relation(fields: [structureId], references: [id], onDelete: Cascade)
+  
+  title            String
+  dramaticFunction String
+  chapters         Chapter[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("acts")
+}
+
+model Chapter {
+  id     String @id @default(uuid()) @db.Uuid
+  actId  String @db.Uuid
+  act    Act    @relation(fields: [actId], references: [id], onDelete: Cascade)
+  
+  title  String
+  scenes Scene[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("chapters")
+}
+
+model Scene {
+  id        String   @id @default(uuid()) @db.Uuid
+  chapterId String   @db.Uuid
+  chapter   Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  
+  goal            String
+  conflict        String
+  outcome         String
+  
+  characters      SceneCharacter[]
+  textVersions    TextVersion[]
+  drafts          DraftScene[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("scenes")
+}
+
+model SceneCharacter {
+  sceneId     String   @db.Uuid
+  scene       Scene     @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+  characterId String   @db.Uuid
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  
+  @@id([sceneId, characterId])
+  @@map("scene_characters")
+}
+
+// Versioning
+model TextVersion {
+  id            String   @id @default(uuid()) @db.Uuid
+  sceneId       String   @db.Uuid
+  scene         Scene    @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+  
+  content       String   @db.Text
+  author        String   // 'human' | 'llm'
+  createdAt     DateTime @default(now())
+  parentVersionId String? @db.Uuid
+  parentVersion TextVersion? @relation("TextVersionHistory", fields: [parentVersionId], references: [id])
+  childVersions TextVersion[] @relation("TextVersionHistory")
+  
+  version       Int
+  
+  @@map("text_versions")
+}
+
+// Draft system
+model DraftScene {
+  id            String   @id @default(uuid()) @db.Uuid
+  sceneId       String   @db.Uuid
+  scene         Scene    @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+  
+  data          Json
+  author        String   // 'human' | 'llm'
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  committed     Boolean  @default(false)
+  committedAt   DateTime?
+  
+  @@map("draft_scenes")
+}
+
+model DraftCharacter {
+  id            String   @id @default(uuid()) @db.Uuid
+  characterId  String   @db.Uuid
+  character    Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  
+  data          Json
+  author        String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  committed     Boolean  @default(false)
+  committedAt   DateTime?
+  
+  @@map("draft_characters")
+}
+
+model DraftWorldBible {
+  id            String   @id @default(uuid()) @db.Uuid
+  worldBibleId  String   @db.Uuid
+  worldBible    WorldBible @relation(fields: [worldBibleId], references: [id], onDelete: Cascade)
+  
+  data          Json
+  author        String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  committed     Boolean  @default(false)
+  committedAt   DateTime?
+  
+  @@map("draft_world_bibles")
+}
+
+// Version history (immutable)
+model ProjectVersion {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @db.Uuid
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  data      Json
+  version   Int
+  parentVersionId String? @db.Uuid
+  createdAt DateTime @default(now())
+  
+  @@map("project_versions")
+}
+
+model WorldBibleVersion {
+  id        String   @id @default(uuid()) @db.Uuid
+  worldBibleId String @db.Uuid
+  worldBible   WorldBible @relation(fields: [worldBibleId], references: [id], onDelete: Cascade)
+  
+  data      Json
+  version   Int
+  parentVersionId String? @db.Uuid
+  createdAt DateTime @default(now())
+  
+  @@map("world_bible_versions")
+}
+
+model CharacterVersion {
+  id        String   @id @default(uuid()) @db.Uuid
+  characterId String @db.Uuid
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  
+  data      Json
+  version   Int
+  parentVersionId String? @db.Uuid
+  createdAt DateTime @default(now())
+  
+  @@map("character_versions")
+}
+
+// Prompt Templates
+model PromptTemplate {
+  id                String   @id @default(uuid()) @db.Uuid
+  name              String   @unique
+  entityType        String   // 'scene' | 'character' | 'world-bible'
+  systemPrompt      String   @db.Text
+  userPromptTemplate String  @db.Text
+  variables         Json     // Список переменных в промпте
+  version           Int      @default(1)
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  @@map("prompt_templates")
+}
+
+// Text Summaries для кэширования суммаризаций
+model TextSummary {
+  id            String   @id @default(uuid()) @db.Uuid
+  originalText  String   @db.Text
+  summary       String   @db.Text
+  originalHash  String   // SHA-256 хеш оригинального текста
+  maxTokens     Int
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  @@unique([originalHash, maxTokens])
+  @@map("text_summaries")
+}
+
+// Conversations для чата с LLM
+model Conversation {
+  id            String   @id @default(uuid()) @db.Uuid
+  entityType    String   // 'scene' | 'character' | 'world-bible'
+  entityId      String   @db.Uuid
+  title         String?  // Опциональное название диалога
+  messages      ConversationMessage[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  @@map("conversations")
+}
+
+model ConversationMessage {
+  id            String   @id @default(uuid()) @db.Uuid
+  conversationId String   @db.Uuid
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role          String   // 'user' | 'assistant' | 'system'
+  content       String   @db.Text
+  context       Json?    // Сохраненный контекст на момент сообщения
+  metadata      Json?    // Дополнительные метаданные (токены, модель и т.д.)
+  createdAt     DateTime @default(now())
+  
+  @@map("conversation_messages")
+}
